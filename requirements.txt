@@ -51,6 +51,7 @@ pyparsing==3.3.4
 pypdfium2==5.16.0
 pytest==9.2.0
 python-dotenv==1.2.4
+python-multipart==0.0.37
 PyYAML==6.0.5
 realtime==2.34.3
 requests==2.34.2

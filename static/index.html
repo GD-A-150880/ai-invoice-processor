@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Invoice Processor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#0f172a;--muted:#64748b;--line:#e5e7eb;--brand:#4f46e5;--brand-soft:#eef2ff;
+--green:#059669;--green-soft:#ecfdf5;--amber:#b45309;--amber-soft:#fffbeb;--red:#dc2626;--red-soft:#fef2f2;--gray-soft:#f1f5f9}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+aside{background:#0f172a;color:#cbd5e1;padding:22px 14px;display:flex;flex-direction:column;gap:4px}
+.logo{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:15px;padding:0 8px 22px}
+.logo .mark{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#6366f1,#22d3ee);display:grid;place-items:center;font-size:16px}
+nav button{all:unset;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;cursor:pointer;font-weight:500;color:#cbd5e1}
+nav button:hover{background:#1e293b}nav button.on{background:#1e293b;color:#fff}
+nav .count{margin-left:auto;background:var(--amber);color:#fff;border-radius:99px;font-size:11px;padding:1px 8px;font-weight:700}
+.foot{margin-top:auto;font-size:12px;color:#64748b;padding:8px}
+main{padding:28px 34px;max-width:1240px;width:100%}
+h1{font-size:22px;margin:0 0 4px}.sub{color:var(--muted);margin:0 0 22px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card .k{color:var(--muted);font-size:12.5px;font-weight:500}.card .v{font-size:26px;font-weight:700;margin-top:6px}
+.card .h{font-size:12px;color:var(--muted);margin-top:4px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.panel-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);font-weight:600}
+table{width:100%;border-collapse:collapse}th{font-size:12px;color:var(--muted);font-weight:600;text-align:left;padding:10px 18px;background:#fafbfc;border-bottom:1px solid var(--line)}
+td{padding:12px 18px;border-bottom:1px solid var(--line)}td:nth-child(2),td:nth-child(3),td:nth-child(4),td:nth-child(7){white-space:nowrap}tr.click{cursor:pointer}tr.click:hover td{background:#fafbff}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.approved{background:var(--green-soft);color:var(--green)}.needs_review{background:var(--amber-soft);color:var(--amber)}
+.rejected{background:var(--gray-soft);color:var(--muted)}.failed{background:var(--red-soft);color:var(--red)}.working{background:var(--brand-soft);color:var(--brand)}
+.working::before{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.2}}
+.tabs{display:flex;gap:6px}.tabs button{all:unset;cursor:pointer;padding:6px 12px;border-radius:8px;color:var(--muted);font-weight:500}
+.tabs button.on{background:var(--brand-soft);color:var(--brand)}
+input.search{margin-left:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;width:240px;font:inherit}
+.drop{border:2px dashed #c7d2fe;background:#fbfbff;border-radius:16px;padding:46px;text-align:center;cursor:pointer;transition:.15s}
+.drop:hover,.drop.over{border-color:var(--brand);background:var(--brand-soft)}
+.drop .big{font-size:40px}.drop b{display:block;font-size:16px;margin:8px 0 4px}
+.queue{margin-top:18px;display:flex;flex-direction:column;gap:10px}
+.qitem{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;gap:14px;align-items:flex-start}
+.qitem .name{font-weight:600}.qitem .meta{color:var(--muted);font-size:13px;margin-top:2px}.qitem ul{margin:6px 0 0;padding-left:18px;color:var(--amber);font-size:13px}
+.qitem .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{all:unset;cursor:pointer;padding:9px 16px;border-radius:9px;font-weight:600;display:inline-flex;gap:6px;align-items:center}
+.btn.primary{background:var(--brand);color:#fff}.btn.green{background:var(--green);color:#fff}.btn.ghost{border:1px solid var(--line);background:#fff}
+.btn.red{color:var(--red);border:1px solid #fecaca;background:#fff}.btn:disabled{opacity:.5;cursor:default}
+.review{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;align-items:start}
+.preview{background:#e2e8f0;border-radius:14px;overflow:hidden;height:calc(100vh - 150px);position:sticky;top:20px}
+.preview a{display:block;height:100%}.preview img{width:100%;height:100%;border:0;object-fit:contain;object-position:top;background:#fff}
+.issues{background:var(--amber-soft);border:1px solid #fde68a;border-radius:12px;padding:12px 16px;margin-bottom:14px}
+.issues b{color:var(--amber)}.issues ul{margin:6px 0 0;padding-left:18px}.ok{background:var(--green-soft);border-color:#a7f3d0}.ok b{color:var(--green)}
+.form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);font-weight:600}
+.form input{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-weight:500}
+.form input.unsure{background:var(--amber-soft);border-color:#fbbf24}.form input.bad{background:var(--red-soft);border-color:#fca5a5}
+.items{margin-top:14px}.items input{width:100%;padding:6px 8px;font-size:13px}.items td{padding:5px 4px;border:0}.items th{padding:6px 4px;background:none}
+.totals{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.calc{font-size:12px;color:var(--muted);margin-top:8px}.calc.warn{color:var(--red);font-weight:600}
+.actions{display:flex;gap:10px;margin-top:16px;justify-content:flex-end}
+.back{all:unset;cursor:pointer;color:var(--muted);font-weight:500;margin-bottom:12px;display:inline-block}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+.toast{position:fixed;bottom:22px;right:22px;background:#0f172a;color:#fff;padding:12px 18px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none}
+.toast.show{opacity:1}
+.bar{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--gray-soft);margin:6px 18px 16px}
+.bar span{display:block}.legend{display:flex;gap:16px;padding:0 18px 16px;color:var(--muted);font-size:12.5px}
+@media(max-width:900px){.app{grid-template-columns:1fr}aside{display:none}.cards{grid-template-columns:1fr 1fr}.review{grid-template-columns:1fr}.preview{position:static;height:60vh}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="logo"><div class="mark">🧾</div>AI Invoice Processor</div>
+    <nav>
+      <button data-view="dashboard" class="on">📊 Dashboard</button>
+      <button data-view="upload">⬆️ Upload</button>
+      <button data-view="inbox">📥 Inbox <span class="count" id="reviewCount" hidden></span></button>
+    </nav>
+    <div class="foot">AI reads each invoice, code checks the numbers, a person reviews anything doubtful.</div>
+  </aside>
+  <main id="view"></main>
+</div>
+<input type="file" id="picker" accept=".pdf,.png,.jpg,.jpeg" multiple hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = (v, cur = "USD") => v == null ? "—" : new Intl.NumberFormat("en-US", {style:"currency", currency: cur || "USD"}).format(v);
+const label = s => ({approved:"Approved", needs_review:"Needs review", rejected:"Rejected"}[s] || s);
+const badge = s => `<span class="badge ${s}">${esc(label(s))}</span>`;
+const when = t => new Date(t).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"});
+let inboxFilter = "", inboxSearch = "";
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2600); }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(typeof data.detail === "string" ? data.detail : "Request failed"); e.status = r.status; e.detail = data.detail; throw e; }
+  return data;
+}
+
+function go(view, arg) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
+  ({dashboard, upload, inbox, review})[view](arg);
+  refreshCount();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.view));
+
+async function refreshCount() {
+  try { const s = await api("/api/stats"); const c = $("#reviewCount"); c.hidden = !s.needs_review; c.textContent = s.needs_review; } catch {}
+}
+
+function rowsTable(rows) {
+  if (!rows.length) return `<div class="empty">No invoices yet. Upload some to get started.</div>`;
+  return `<table><tr><th>Vendor</th><th>Invoice #</th><th>Date</th><th class="num">Total</th><th>Status</th><th>Issues</th><th>Received</th></tr>
+  ${rows.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.vendor_name)}</b></td><td>${esc(r.invoice_number)}</td>
+  <td>${esc(r.invoice_date)}</td><td class="num">${money(r.total, r.currency)}</td><td>${badge(r.status)}</td>
+  <td style="color:var(--muted)">${r.issues.length ? esc(r.issues[0]).slice(0, 48) + (r.issues[0].length > 48 ? "…" : "") : "—"}</td>
+  <td style="color:var(--muted)">${when(r.created_at)}</td></tr>`).join("")}</table>`;
+}
+function bindRows() { document.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => go("review", tr.dataset.id)); }
+
+async function dashboard() {
+  $("#view").innerHTML = `<h1>Dashboard</h1><p class="sub">Every invoice read, checked and filed automatically.</p><div class="empty">Loading…</div>`;
+  const [s, rows] = await Promise.all([api("/api/stats"), api("/api/invoices")]);
+  const pct = n => s.total ? (100 * n / s.total) : 0;
+  $("#view").innerHTML = `<h1>Dashboard</h1><p class="sub">Every invoice read, checked and filed automatically.</p>
+  <div class="cards">
+    <div class="card"><div class="k">Invoices processed</div><div class="v">${s.total}</div><div class="h">${s.needs_review} waiting for review</div></div>
+    <div class="card"><div class="k">Auto-approved</div><div class="v">${s.auto_approved_pct}%</div><div class="h">no person needed</div></div>
+    <div class="card"><div class="k">Approved amount</div><div class="v">${money(s.approved_amount)}</div><div class="h">sent to Google Sheets</div></div>
+    <div class="card"><div class="k">Time saved</div><div class="v">${Math.floor(s.minutes_saved/60)}h ${s.minutes_saved%60}m</div><div class="h">est. 4 min of typing per invoice</div></div>
+  </div>
+  <div class="panel" style="margin-bottom:18px"><div class="panel-head">Status</div>
+    <div class="bar"><span style="width:${pct(s.approved)}%;background:var(--green)"></span><span style="width:${pct(s.needs_review)}%;background:#f59e0b"></span><span style="width:${pct(s.rejected)}%;background:#cbd5e1"></span></div>
+    <div class="legend"><span>🟢 Approved ${s.approved}</span><span>🟡 Needs review ${s.needs_review}</span><span>⚪ Rejected ${s.rejected}</span></div></div>
+  <div class="panel"><div class="panel-head">Recent invoices <button class="btn ghost" style="margin-left:auto" onclick="go('inbox')">View all</button></div>${rowsTable(rows.slice(0, 6))}</div>`;
+  bindRows();
+}
+
+function upload() {
+  $("#view").innerHTML = `<h1>Upload invoices</h1><p class="sub">PDFs or photos. Each one is read by AI, checked, and filed in seconds.</p>
+  <div class="drop" id="drop"><div class="big">📄</div><b>Drop invoices here or click to choose</b><span style="color:var(--muted)">PDF, PNG or JPG · up to 10 MB each</span></div>
+  <div class="queue" id="queue"></div>`;
+  const drop = $("#drop");
+  drop.onclick = () => $("#picker").click();
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); handle([...e.dataTransfer.files]); };
+}
+$("#picker").onchange = e => { handle([...e.target.files]); e.target.value = ""; };
+
+async function handle(files) {
+  if (!$("#queue")) go("upload");
+  const items = files.map(f => {
+    const el = document.createElement("div"); el.className = "qitem";
+    el.innerHTML = `<div><div class="name">${esc(f.name)}</div><div class="meta">Queued</div></div><div class="right"><span class="badge working">Waiting</span></div>`;
+    $("#queue").prepend(el); return {f, el};
+  });
+  for (const {f, el} of items) {  // one at a time, so each status updates live
+    el.querySelector(".badge").textContent = "Reading & checking…";
+    el.querySelector(".meta").textContent = "AI is reading the invoice";
+    try {
+      const fd = new FormData(); fd.append("file", f);
+      const r = await api("/api/upload", {method: "POST", body: fd});
+      el.querySelector(".right").innerHTML = `${badge(r.status)}<button class="btn ghost">${r.status === "approved" ? "Open" : "Review"}</button>`;
+      el.querySelector(".right .btn").onclick = () => go("review", r.id);
+      el.querySelector(".meta").textContent = `${r.vendor_name} · ${r.invoice_number} · ${money(r.total, r.currency)}` + (r.sheet_synced ? " · added to Google Sheets" : "");
+      if (r.issues.length) el.querySelector("div").insertAdjacentHTML("beforeend", `<ul>${r.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>`);
+    } catch (e) {
+      el.querySelector(".right").innerHTML = `<span class="badge failed">Failed</span>`;
+      el.querySelector(".meta").textContent = e.message;
+    }
+    refreshCount();
+  }
+}
+
+async function inbox() {
+  $("#view").innerHTML = `<h1>Inbox</h1><p class="sub">Every invoice received. Open one to check it.</p>
+  <div class="panel"><div class="panel-head"><div class="tabs">
+    ${[["", "All"], ["needs_review", "Needs review"], ["approved", "Approved"], ["rejected", "Rejected"]].map(([v, t]) => `<button data-f="${v}" class="${v === inboxFilter ? "on" : ""}">${t}</button>`).join("")}
+  </div><input class="search" placeholder="Search vendor or invoice #" value="${esc(inboxSearch)}"></div><div id="list"><div class="empty">Loading…</div></div></div>`;
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { inboxFilter = b.dataset.f; inbox(); });
+  const rows = await api("/api/invoices" + (inboxFilter ? `?status=${inboxFilter}` : ""));
+  const draw = () => {
+    const q = inboxSearch.toLowerCase();
+    $("#list").innerHTML = rowsTable(rows.filter(r => !q || `${r.vendor_name} ${r.invoice_number}`.toLowerCase().includes(q)));
+    bindRows();
+  };
+  $(".search").oninput = e => { inboxSearch = e.target.value; draw(); };
+  draw();
+}
+
+async function review(id) {
+  $("#view").innerHTML = `<div class="empty">Loading…</div>`;
+  const r = await api(`/api/invoices/${id}`);
+  const unsure = new Set(r.uncertain_fields);
+  const field = (k, t, type = "text") => `<label>${t}<input data-k="${k}" type="${type}" ${type === "number" ? 'step="0.01"' : ""} value="${esc(r[k])}" class="${unsure.has(k) ? "unsure" : ""}"></label>`;
+  const issueBox = r.issues.length
+    ? `<div class="issues"><b>⚠ ${r.issues.length} thing${r.issues.length > 1 ? "s" : ""} to check</b><ul>${r.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`
+    : `<div class="issues ok"><b>✓ All checks passed</b></div>`;
+  $("#view").innerHTML = `<button class="back" onclick="go('inbox')">← Back to inbox</button>
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px"><h1 style="margin:0">${esc(r.vendor_name)} · ${esc(r.invoice_number)}</h1>${badge(r.status)}
+  ${r.sheet_synced ? `<span style="color:var(--muted)">✓ in Google Sheets</span>` : ""}</div>
+  <div class="review">
+    <div class="preview"><a href="${esc(r.file_url)}" target="_blank" title="Open the original file"><img src="/api/invoices/${esc(r.id)}/preview.png" alt="Invoice"></a></div>
+    <div>${issueBox}
+      <div class="form">
+        <div class="grid2">${field("vendor_name", "Vendor")}${field("vendor_email", "Vendor email")}${field("invoice_number", "Invoice #")}${field("currency", "Currency")}
+        ${field("invoice_date", "Invoice date")}${field("due_date", "Due date")}</div>
+        <table class="items"><tr><th style="width:52%">Item</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr>
+        ${r.line_items.map((it, i) => `<tr data-i="${i}"><td><input data-li="description" value="${esc(it.description)}"></td><td><input data-li="quantity" type="number" step="any" value="${it.quantity}"></td>
+        <td><input data-li="unit_price" type="number" step="0.01" value="${it.unit_price}"></td><td><input data-li="amount" type="number" step="0.01" value="${it.amount}"></td></tr>`).join("")}</table>
+        <div class="totals">${field("subtotal", "Subtotal", "number")}${field("tax", "Tax", "number")}${field("total", "Total", "number")}</div>
+        <div class="calc" id="calc"></div>
+        <div class="actions">${r.status === "rejected" ? "" : `<button class="btn red" id="reject">Reject</button>`}
+        <button class="btn green" id="approve">${r.status === "approved" ? "Save changes" : "✓ Approve & send to Sheets"}</button></div>
+      </div></div></div>`;
+
+  const num = v => v === "" || v == null ? null : Number(v);
+  const collect = () => {
+    const inv = {uncertain_fields: []};
+    document.querySelectorAll(".form [data-k]").forEach(i => inv[i.dataset.k] = i.type === "number" ? num(i.value) : (i.value || null));
+    inv.vendor_name ||= ""; inv.invoice_number ||= ""; inv.invoice_date ||= ""; inv.currency ||= "USD";
+    inv.line_items = [...document.querySelectorAll(".items tr[data-i]")].map(tr => ({
+      description: tr.querySelector('[data-li="description"]').value,
+      quantity: num(tr.querySelector('[data-li="quantity"]').value) ?? 0,
+      unit_price: num(tr.querySelector('[data-li="unit_price"]').value) ?? 0,
+      amount: num(tr.querySelector('[data-li="amount"]').value) ?? 0}));
+    return inv;
+  };
+  const recalc = () => {  // live check while the person edits
+    const inv = collect(), sum = inv.line_items.reduce((a, b) => a + b.amount, 0);
+    const expected = (inv.subtotal ?? sum) + (inv.tax ?? 0), off = Math.abs(expected - (inv.total ?? 0)) > 0.02;
+    $("#calc").className = "calc" + (off ? " warn" : "");
+    $("#calc").textContent = `Line items ${money(sum)} · subtotal + tax = ${money(expected)}` + (off ? ` · doesn't match total ${money(inv.total)}` : " · matches total ✓");
+    document.querySelector('[data-k="total"]').classList.toggle("bad", off);
+  };
+  document.querySelectorAll(".form input").forEach(i => i.oninput = recalc); recalc();
+
+  const send = async force => {
+    const btn = $("#approve"); btn.disabled = true;
+    try {
+      await api(`/api/invoices/${id}/approve`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({invoice: collect(), force})});
+      toast("Approved and sent to Google Sheets"); go("inbox");
+    } catch (e) {
+      btn.disabled = false;
+      if (e.status === 409 && confirm("These issues remain:\n\n• " + e.detail.issues.join("\n• ") + "\n\nApprove anyway?")) send(true);
+      else if (e.status !== 409) toast(e.message);
+    }
+  };
+  $("#approve").onclick = () => send(false);
+  if ($("#reject")) $("#reject").onclick = async () => { await api(`/api/invoices/${id}/reject`, {method: "POST"}); toast("Invoice rejected"); go("inbox"); };
+}
+
+go("dashboard");
+</script>
+</body>
+</html>
