@@ -2,10 +2,13 @@
 
 Run locally:  uvicorn server:app --reload   then open http://127.0.0.1:8000
 """
+import base64
+import os
+import secrets
 import tempfile
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
@@ -21,15 +24,24 @@ STATIC = Path(__file__).with_name("static")
 ALLOWED = {".pdf", ".png", ".jpg", ".jpeg"}
 MAX_BYTES = 10 * 1024 * 1024
 MINUTES_SAVED_PER_INVOICE = 4  # rough time to type one invoice in by hand
+OPEN_PATHS = {"/health", "/api/intake"}  # intake has its own API key
 
 
-@app.get("/")
-def home():
-    return FileResponse(STATIC / "index.html")
+@app.middleware("http")
+async def password(request: Request, call_next):
+    """When APP_PASSWORD is set (online), the browser asks for it before showing anything."""
+    expected = os.getenv("APP_PASSWORD")
+    if expected and request.url.path not in OPEN_PATHS:
+        given = ""
+        auth = request.headers.get("authorization", "")
+        if auth.startswith("Basic "):
+            given = base64.b64decode(auth[6:]).decode(errors="ignore").partition(":")[2]
+        if not secrets.compare_digest(given, expected):
+            return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="AI Invoice Processor"'})
+    return await call_next(request)
 
 
-@app.post("/api/upload")
-def upload(file: UploadFile):
+def _process_upload(file: UploadFile, source: str = "upload", sender: str | None = None) -> dict:
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED:
         raise HTTPException(400, "Please upload a PDF, PNG or JPG file.")
@@ -40,9 +52,28 @@ def upload(file: UploadFile):
         path = Path(folder) / f"upload{suffix}"
         path.write_bytes(data)
         try:
-            return process_file(path, file.filename)
+            return process_file(path, file.filename, source, sender)
         except Exception as err:  # show the reason in the app instead of a blank failure
             raise HTTPException(502, f"Could not process this invoice: {err}") from err
+
+
+@app.get("/")
+def home():
+    return FileResponse(STATIC / "index.html")
+
+
+@app.post("/api/upload")
+def upload(file: UploadFile):
+    return _process_upload(file)
+
+
+@app.post("/api/intake")
+def intake(file: UploadFile, sender: str | None = Form(None), x_api_key: str = Header("")):
+    """For Make.com (or any automation): send an emailed invoice here with the secret key."""
+    expected = os.getenv("INTAKE_API_KEY")
+    if not expected or not secrets.compare_digest(x_api_key, expected):
+        raise HTTPException(401, "Wrong or missing API key.")
+    return _process_upload(file, "email", sender)
 
 
 @app.get("/api/invoices")

@@ -118,7 +118,7 @@ async function refreshCount() {
 function rowsTable(rows) {
   if (!rows.length) return `<div class="empty">No invoices yet. Upload some to get started.</div>`;
   return `<table><tr><th>Vendor</th><th>Invoice #</th><th>Date</th><th class="num">Total</th><th>Status</th><th>Issues</th><th>Received</th></tr>
-  ${rows.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.vendor_name)}</b></td><td>${esc(r.invoice_number)}</td>
+  ${rows.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.vendor_name)}</b>${r.source === "email" ? `<div style="color:var(--muted);font-size:12px">📧 ${esc(r.sender || "via email")}</div>` : ""}</td><td>${esc(r.invoice_number)}</td>
   <td>${esc(r.invoice_date)}</td><td class="num">${money(r.total, r.currency)}</td><td>${badge(r.status)}</td>
   <td style="color:var(--muted)">${r.issues.length ? esc(r.issues[0]).slice(0, 48) + (r.issues[0].length > 48 ? "…" : "") : "—"}</td>
   <td style="color:var(--muted)">${when(r.created_at)}</td></tr>`).join("")}</table>`;
@@ -206,7 +206,8 @@ async function review(id) {
     : `<div class="issues ok"><b>✓ All checks passed</b></div>`;
   $("#view").innerHTML = `<button class="back" onclick="go('inbox')">← Back to inbox</button>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px"><h1 style="margin:0">${esc(r.vendor_name)} · ${esc(r.invoice_number)}</h1>${badge(r.status)}
-  ${r.sheet_synced ? `<span style="color:var(--muted)">✓ in Google Sheets</span>` : ""}</div>
+  ${r.sheet_synced ? `<span style="color:var(--muted)">✓ in Google Sheets</span>` : ""}
+  ${r.source === "email" ? `<span style="color:var(--muted)">📧 from ${esc(r.sender || "email")}</span>` : ""}</div>
   <div class="review">
     <div class="preview"><a href="${esc(r.file_url)}" target="_blank" title="Open the original file"><img src="/api/invoices/${esc(r.id)}/preview.png" alt="Invoice"></a></div>
     <div>${issueBox}

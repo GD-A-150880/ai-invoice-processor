@@ -37,7 +37,8 @@ def existing_keys(exclude_id: str | None = None) -> set[tuple[str, str]]:
     return {_key(r) for r in rows if r["id"] != exclude_id and r["status"] != "rejected"}
 
 
-def save(inv: Invoice, result: Result, file: Path, name: str | None = None) -> dict:
+def save(inv: Invoice, result: Result, file: Path, name: str | None = None,
+         source: str = "upload", sender: str | None = None) -> dict:
     """Upload the original file, then save the extracted data and check results. Returns the saved row."""
     name = name or file.name
     file_path = f"{uuid.uuid4()}{Path(name).suffix.lower()}"
@@ -45,7 +46,7 @@ def save(inv: Invoice, result: Result, file: Path, name: str | None = None) -> d
     db().storage.from_(BUCKET).upload(file_path, file.read_bytes(), {"content-type": content_type})
     return db().table("invoices").insert({
         **inv.model_dump(), "status": result.status, "issues": result.issues,
-        "file_name": name, "file_path": file_path,
+        "file_name": name, "file_path": file_path, "source": source, "sender": sender,
     }).execute().data[0]
 
 

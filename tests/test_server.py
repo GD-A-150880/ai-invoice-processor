@@ -27,9 +27,10 @@ def fakes(monkeypatch):
     ROWS.clear()
     synced = []
 
-    def save(inv, result, path, name=None):
+    def save(inv, result, path, name=None, source="upload", sender=None):
         row = {**inv.model_dump(), "id": str(uuid.uuid4()), "status": result.status, "issues": result.issues,
                "file_name": name, "file_path": "x.pdf", "sheet_synced": False, "reviewed": False,
+               "source": source, "sender": sender,
                "created_at": datetime.now(timezone.utc).isoformat()}
         ROWS[row["id"]] = row
         return dict(row)
@@ -85,3 +86,22 @@ def test_reject_and_stats(monkeypatch):
 def test_wrong_file_type_is_refused():
     r = TestClient(server.app).post("/api/upload", files={"file": ("notes.txt", b"hi", "text/plain")})
     assert r.status_code == 400
+
+
+def test_email_intake_needs_the_api_key(monkeypatch):
+    monkeypatch.setenv("INTAKE_API_KEY", "secret123")
+    monkeypatch.setattr(pipeline, "extract", lambda path: good_invoice())
+    client = TestClient(server.app)
+    pdf = {"file": ("inv.pdf", b"%PDF-1.4 fake", "application/pdf")}
+    assert client.post("/api/intake", files=pdf).status_code == 401
+    assert client.post("/api/intake", files=pdf, headers={"x-api-key": "wrong"}).status_code == 401
+    r = client.post("/api/intake", files=pdf, data={"sender": "billing@vendor.com"}, headers={"x-api-key": "secret123"}).json()
+    assert r["source"] == "email" and r["sender"] == "billing@vendor.com"
+
+
+def test_app_password_protects_pages_but_not_health(monkeypatch):
+    monkeypatch.setenv("APP_PASSWORD", "demo-pass")
+    client = TestClient(server.app)
+    assert client.get("/api/stats").status_code == 401
+    assert client.get("/api/stats", auth=("any", "demo-pass")).status_code == 200
+    assert client.get("/health").status_code == 200
