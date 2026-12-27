@@ -1,0 +1,7 @@
+# AWS Lambda version of the app (the normal Dockerfile is for Railway and other servers)
+FROM public.ecr.aws/lambda/python:3.12
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt --target "${LAMBDA_TASK_ROOT}"
+COPY *.py "${LAMBDA_TASK_ROOT}/"
+COPY static "${LAMBDA_TASK_ROOT}/static"
+CMD ["lambda_handler.handler"]

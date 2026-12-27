@@ -27,6 +27,7 @@ hyperframe==6.2.1
 idna==3.22
 iniconfig==2.3.1
 jiter==0.21.0
+mangum==0.22.0
 multidict==7.3.0
 networkx==3.7
 numpy==2.5.5

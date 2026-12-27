@@ -22,7 +22,7 @@ from validation import validate
 app = FastAPI(title="AI Invoice Processor")
 STATIC = Path(__file__).with_name("static")
 ALLOWED = {".pdf", ".png", ".jpg", ".jpeg"}
-MAX_BYTES = 10 * 1024 * 1024
+MAX_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "10")) * 1024 * 1024)  # Lambda URLs cap requests near 6 MB, so set 4 there
 MINUTES_SAVED_PER_INVOICE = 4  # rough time to type one invoice in by hand
 OPEN_PATHS = {"/health", "/api/intake"}  # intake has its own API key
 
@@ -47,7 +47,7 @@ def _process_upload(file: UploadFile, source: str = "upload", sender: str | None
         raise HTTPException(400, "Please upload a PDF, PNG or JPG file.")
     data = file.file.read()
     if len(data) > MAX_BYTES:
-        raise HTTPException(400, "File is larger than 10 MB.")
+        raise HTTPException(400, f"File is larger than {MAX_BYTES // (1024 * 1024)} MB.")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / f"upload{suffix}"
         path.write_bytes(data)
