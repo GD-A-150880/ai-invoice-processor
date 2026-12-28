@@ -16,4 +16,45 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -v
       - run: docker build -t ai-invoice-processor .
-      - run: docker build -f Dockerfile.lambda -t ai-invoice-processor-lambda .
+
+  deploy-aws:
+    # Runs only after the tests pass, and only for pushes to main
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # lets GitHub prove who it is to AWS (OIDC), so no AWS keys are stored here
+      contents: read
+    env:
+      AWS_REGION: eu-north-1
+      FUNCTION: ai-invoice-processor
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the Lambda image
+        run: |
+          IMAGE=${{ steps.ecr.outputs.registry }}/ai-invoice-processor:${{ github.sha }}
+          docker build -f Dockerfile.lambda --provenance=false -t $IMAGE .
+          docker push $IMAGE
+          echo "IMAGE=$IMAGE" >> $GITHUB_ENV
+
+      - name: Update the Lambda function
+        run: |
+          aws lambda update-function-code --function-name $FUNCTION --image-uri $IMAGE > /dev/null
+          aws lambda wait function-updated-v2 --function-name $FUNCTION
+
+      - name: Check the live app answers
+        run: |
+          for i in 1 2 3 4 5; do
+            curl -fsS "${{ vars.FUNCTION_URL }}health" && exit 0
+            sleep 5
+          done
+          exit 1
