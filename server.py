@@ -3,13 +3,15 @@
 Run locally:  uvicorn server:app --reload   then open http://127.0.0.1:8000
 """
 import base64
+import hashlib
+import hmac
 import os
 import secrets
 import tempfile
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Header, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
 import sheets
@@ -24,21 +26,63 @@ STATIC = Path(__file__).with_name("static")
 ALLOWED = {".pdf", ".png", ".jpg", ".jpeg"}
 MAX_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "10")) * 1024 * 1024)  # Lambda URLs cap requests near 6 MB, so set 4 there
 MINUTES_SAVED_PER_INVOICE = 4  # rough time to type one invoice in by hand
-OPEN_PATHS = {"/health", "/api/intake"}  # intake has its own API key
+OPEN_PATHS = {"/health", "/api/intake", "/login"}  # intake has its own API key
+COOKIE = "invoice_session"
+LOGIN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · AI Invoice Processor</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;font-family:Inter,system-ui,sans-serif}
+form{background:#fff;border-radius:16px;padding:32px;width:320px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+h1{font-size:20px;margin:0 0 4px;color:#0f172a}p{color:#64748b;margin:0 0 20px;font-size:14px}
+input{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:12px}
+button{width:100%;font:inherit;font-weight:600;padding:10px;border:0;border-radius:8px;background:#4f46e5;color:#fff;cursor:pointer}
+.err{color:#dc2626;font-size:13px;margin-bottom:10px}</style></head><body>
+<form method="post" action="/login"><h1>🧾 AI Invoice Processor</h1><p>Enter the password to continue.</p>{error}
+<input type="password" name="password" placeholder="Password" autofocus required><button>Sign in</button></form></body></html>"""
+
+
+def _session_token(password: str) -> str:
+    """The cookie value: proves the password was entered, without storing the password itself."""
+    return hmac.new(password.encode(), b"invoice-session", hashlib.sha256).hexdigest()
+
+
+def _login_page(error: str = "", status: int = 401) -> HTMLResponse:
+    return HTMLResponse(LOGIN_PAGE.replace("{error}", f'<div class="err">{error}</div>' if error else ""), status)
 
 
 @app.middleware("http")
 async def password(request: Request, call_next):
-    """When APP_PASSWORD is set (online), the browser asks for it before showing anything."""
+    """When APP_PASSWORD is set (online), every page and API call needs the login cookie
+    (or a Basic auth header, for scripts). AWS rewrites the browser login prompt header, so we use a login page."""
     expected = os.getenv("APP_PASSWORD")
     if expected and request.url.path not in OPEN_PATHS:
-        given = ""
+        ok = secrets.compare_digest(request.cookies.get(COOKIE, ""), _session_token(expected))
         auth = request.headers.get("authorization", "")
-        if auth.startswith("Basic "):
+        if not ok and auth.startswith("Basic "):
             given = base64.b64decode(auth[6:]).decode(errors="ignore").partition(":")[2]
-        if not secrets.compare_digest(given, expected):
-            return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="AI Invoice Processor"'})
+            ok = secrets.compare_digest(given, expected)
+        if not ok:
+            if request.url.path.startswith("/api/"):
+                return JSONResponse({"detail": "Login required"}, 401)
+            return _login_page()
     return await call_next(request)
+
+
+@app.post("/login")
+def login(request: Request, password: str = Form("")):
+    expected = os.getenv("APP_PASSWORD")
+    if not expected or not secrets.compare_digest(password, expected):
+        return _login_page("Wrong password, try again.")
+    response = RedirectResponse("/", status_code=303)
+    secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    response.set_cookie(COOKIE, _session_token(expected), max_age=7 * 24 * 3600, httponly=True, secure=secure, samesite="lax")
+    return response
+
+
+@app.get("/logout")
+def logout():
+    response = RedirectResponse("/", status_code=303)
+    response.delete_cookie(COOKIE)
+    return response
 
 
 def _process_upload(file: UploadFile, source: str = "upload", sender: str | None = None) -> dict:

@@ -1,0 +1,8 @@
+{
+  "rules": [{
+    "rulePriority": 1,
+    "description": "Keep only the 2 newest images, so storage stays near zero",
+    "selection": {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 2},
+    "action": {"type": "expire"}
+  }]
+}

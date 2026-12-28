@@ -103,5 +103,18 @@ def test_app_password_protects_pages_but_not_health(monkeypatch):
     monkeypatch.setenv("APP_PASSWORD", "demo-pass")
     client = TestClient(server.app)
     assert client.get("/api/stats").status_code == 401
-    assert client.get("/api/stats", auth=("any", "demo-pass")).status_code == 200
+    assert "Sign in" in client.get("/").text  # a login page, not the app
+    assert client.get("/api/stats", auth=("any", "demo-pass")).status_code == 200  # scripts can still use Basic auth
     assert client.get("/health").status_code == 200
+
+
+def test_login_page_sets_a_session_cookie(monkeypatch):
+    monkeypatch.setenv("APP_PASSWORD", "demo-pass")
+    client = TestClient(server.app)
+    wrong = client.post("/login", data={"password": "nope"})
+    assert wrong.status_code == 401 and "Wrong password" in wrong.text
+    ok = client.post("/login", data={"password": "demo-pass"}, follow_redirects=False)
+    assert ok.status_code == 303 and server.COOKIE in ok.cookies
+    assert client.get("/api/stats").status_code == 200  # cookie now works
+    client.get("/logout")
+    assert client.get("/api/stats").status_code == 401

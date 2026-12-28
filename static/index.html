@@ -79,7 +79,7 @@ label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mute
       <button data-view="upload">⬆️ Upload</button>
       <button data-view="inbox">📥 Inbox <span class="count" id="reviewCount" hidden></span></button>
     </nav>
-    <div class="foot">AI reads each invoice, code checks the numbers, a person reviews anything doubtful.</div>
+    <div class="foot"><a href="/logout" style="color:#94a3b8">Sign out</a><br><br>AI reads each invoice, code checks the numbers, a person reviews anything doubtful.</div>
   </aside>
   <main id="view"></main>
 </div>
@@ -99,6 +99,7 @@ function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.ad
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
+  if (r.status === 401 && !path.startsWith("/api/intake")) { location.reload(); throw new Error("Login required"); }  // session ended: show the login page
   const data = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(typeof data.detail === "string" ? data.detail : "Request failed"); e.status = r.status; e.detail = data.detail; throw e; }
   return data;
