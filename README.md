@@ -6,6 +6,8 @@ An AI system that reads invoices (PDFs or photos), checks them for mistakes, and
 
 Invoices arrive two ways: **bulk upload** in the web app, or **by email** through a Make.com scenario. Nobody types invoice data by hand.
 
+It runs on **AWS Lambda at $0 a month** (always-free tier), and every push to `main` is tested and deployed by GitHub Actions with no AWS keys stored in GitHub.
+
 ![Dashboard](docs/dashboard.png)
 
 ## Why not just upload the PDF to ChatGPT or Claude?
@@ -56,11 +58,14 @@ The sample invoices include two deliberate problems:
 - Approved invoices appended to Google Sheets automatically
 - Email intake through Make.com, protected by an API key
 - Password protection for the online app
-- 13 automated tests (the AI, database and Google are replaced with fakes) running on GitHub Actions
+- 18 automated tests (the AI, database and Google are replaced with fakes) running on GitHub Actions
+- Runs on AWS Lambda (container image) with secrets in SSM Parameter Store
+- Auto-deploy from GitHub Actions to AWS using OIDC, no stored AWS keys
+- Email alert through CloudWatch and SNS if the app crashes or times out
 
 ## Built with
 
-Python · FastAPI · OpenAI (structured outputs) · Pydantic · pypdfium2 · Supabase (Postgres + Storage) · Google Sheets API · Make.com · Docker · Railway · pytest · GitHub Actions
+Python · FastAPI · OpenAI (structured outputs) · Pydantic · pypdfium2 · Supabase (Postgres + Storage) · Google Sheets API · Make.com · Docker · AWS (Lambda, ECR, SSM Parameter Store, IAM, CloudWatch, SNS) · Mangum · Railway · pytest · GitHub Actions
 
 ## Project structure
 
@@ -76,6 +81,9 @@ Python · FastAPI · OpenAI (structured outputs) · Pydantic · pypdfium2 · Sup
 | `static/index.html` | The web interface |
 | `process.py` | Command-line version: process files without the web app |
 | `make/email_intake_blueprint.json` | The Make.com scenario (API key removed) |
+| `lambda_handler.py` | Runs the same FastAPI app on AWS Lambda (Mangum) and loads secrets from SSM |
+| `Dockerfile.lambda` | The Lambda container image |
+| `infra/` | AWS policies, trust rules and the script that pushes secrets to SSM |
 | `samples/` | Six sample invoices, including the wrong total and the duplicate |
 
 ## Run it yourself
@@ -114,6 +122,34 @@ python process.py               # or process the samples from the command line
 python store.py --reset         # clear saved invoices for a fresh demo
 ```
 
+## Deploy (AWS Lambda, $0 a month)
+
+The same app runs on AWS Lambda as a container image, behind a Lambda Function URL. At this traffic it stays inside the Lambda always-free tier (1M requests and 400,000 GB-seconds a month).
+
+How it is set up:
+
+| Part | What it does |
+|---|---|
+| **ECR** | Stores the Docker image built from `Dockerfile.lambda` (lifecycle rule keeps the last 2) |
+| **Lambda** | Runs the app (1024 MB, 60 s timeout). `lambda_handler.py` wraps FastAPI with Mangum |
+| **Function URL** | The public HTTPS address. The app has its own login page and session cookie |
+| **SSM Parameter Store** | Holds all secrets as SecureString under `/ai-invoice-processor/`. Lambda reads them at start, so no secret sits in the function settings |
+| **IAM** | The Lambda role can only read those parameters. The GitHub role can only push this image and update this function |
+| **GitHub Actions + OIDC** | On every push to `main`: run the tests, build and push the image, update Lambda, check `/health`. GitHub gets short-lived AWS access, so no AWS keys are stored in GitHub |
+| **CloudWatch + SNS** | Emails an alert if the function crashes or times out |
+
+Setup in short (commands in `infra/`):
+1. Create the ECR repository and push the image (`docker build -f Dockerfile.lambda --provenance=false`).
+2. Run `infra/push-secrets.ps1` to copy secrets from `.env` into SSM.
+3. Create the Lambda role (`lambda-trust.json`, `read-secrets-policy.json`) and the function with `SSM_PREFIX=/ai-invoice-processor`.
+4. Add a Function URL with auth type `NONE` (the app handles the login).
+5. For auto-deploy, add the GitHub OIDC provider and the role in `github-trust.json` and `github-deploy-policy.json`, then set the repo variables `AWS_ROLE_ARN` and `FUNCTION_URL`.
+
+Notes from building it:
+- Function URLs cap requests at about 6 MB, so uploads are limited to 4 MB (`MAX_UPLOAD_MB`).
+- Function URLs rename the `WWW-Authenticate` header, so the browser password pop-up never shows. The app uses its own login page instead.
+- GitHub repos created after mid-2026 send a new OIDC subject format with ID numbers (`repo:owner@id/repo@id:...`). The trust rule in `github-trust.json` accepts both formats.
+
 ## Deploy (Railway)
 
 The included Dockerfile runs the app on Railway or any Docker host. Set these variables:
@@ -140,7 +176,7 @@ The endpoint works with any automation tool (Zapier, n8n, a script): `POST /api/
 ```bash
 python -m pytest -v
 ```
-13 tests cover the validation rules, the web app flow (upload, fix and approve, reject, stats), the intake API key and the app password. The AI, Supabase and Google are replaced with fakes, so tests never touch real accounts.
+18 tests cover the validation rules, the web app flow (upload, fix and approve, reject, stats), the intake API key, the login page, and the app running through Lambda events. The AI, Supabase and Google are replaced with fakes, so tests never touch real accounts.
 
 ## Next steps
 
